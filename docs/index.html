@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Legacy Vault: a dead man's switch for ADA inheritance</title>
+<meta name="description" content="Lock ADA for a beneficiary, check in to keep the deadline moving, and let silence release the funds. A Cardano inheritance vault simulation.">
+<style>
+  :root {
+    --ink: #1d1430;
+    --paper: #fff8ee;
+    --violet: #6d28d9;
+    --violet-deep: #4c1d95;
+    --amber: #f59e0b;
+    --rose: #e11d63;
+    --teal: #0d9488;
+    --card: #ffffff;
+    --muted: #5b5470;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(900px 500px at 85% -10%, #fde68a 0, transparent 60%),
+      radial-gradient(800px 600px at -10% 20%, #ddd6fe 0, transparent 55%),
+      linear-gradient(160deg, #fff8ee 0%, #fdf2f8 55%, #eef2ff 100%);
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; }
+  header { text-align: center; padding: 24px 0 8px; }
+  .badge {
+    display: inline-block; background: var(--violet); color: #fff;
+    font-size: 13px; font-weight: 700; letter-spacing: .08em;
+    text-transform: uppercase; padding: 6px 14px; border-radius: 999px;
+  }
+  h1 { font-size: clamp(40px, 7vw, 72px); margin: 14px 0 6px; line-height: 1.02; }
+  h1 .accent {
+    background: linear-gradient(90deg, var(--violet), var(--rose), var(--amber));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .lede { font-size: clamp(17px, 2.4vw, 21px); color: var(--muted); max-width: 720px; margin: 10px auto 0; line-height: 1.55; }
+  .grid { display: grid; grid-template-columns: 1.15fr .85fr; gap: 22px; margin-top: 34px; }
+  @media (max-width: 840px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card); border-radius: 22px; padding: 26px;
+    box-shadow: 0 18px 45px rgba(76, 29, 149, .14);
+    border: 1px solid rgba(109, 40, 217, .12);
+  }
+  .card h2 { margin: 0 0 4px; font-size: 24px; }
+  .card p.sub { margin: 0 0 18px; color: var(--muted); line-height: 1.5; }
+  label { display: block; font-weight: 650; font-size: 14px; margin: 14px 0 6px; }
+  input, select {
+    width: 100%; padding: 12px 14px; font-size: 16px; border-radius: 12px;
+    border: 2px solid #e5def5; background: #fbfaff; color: var(--ink);
+  }
+  input:focus, select:focus { outline: 3px solid rgba(245, 158, 11, .45); border-color: var(--amber); }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  button {
+    font: inherit; font-weight: 750; border: 0; border-radius: 14px;
+    padding: 14px 18px; cursor: pointer; transition: transform .08s ease, opacity .15s ease;
+  }
+  button:active { transform: scale(.98); }
+  button:disabled { opacity: .38; cursor: not-allowed; }
+  .btn-primary { background: linear-gradient(90deg, var(--violet), var(--violet-deep)); color: #fff; width: 100%; margin-top: 20px; font-size: 17px; }
+  .btn-heart { background: linear-gradient(90deg, var(--rose), #f43f5e); color: #fff; flex: 1; }
+  .btn-claim { background: linear-gradient(90deg, var(--teal), #14b8a6); color: #fff; flex: 1; }
+  .btn-cancel { background: #efeafd; color: var(--violet-deep); flex: 1; }
+  .actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+  .vault-visual {
+    text-align: center; padding: 22px 10px 6px;
+  }
+  .ring {
+    width: 190px; height: 190px; margin: 0 auto; border-radius: 50%;
+    display: grid; place-items: center; position: relative;
+    background: conic-gradient(var(--teal) calc(var(--pct, 100) * 1%), #ece7fa 0);
+  }
+  .ring::before {
+    content: ""; position: absolute; inset: 14px; border-radius: 50%; background: #fff;
+  }
+  .ring .inner { position: relative; text-align: center; padding: 0 18px; }
+  .ring .amount { font-size: 30px; font-weight: 850; }
+  .ring .unit { color: var(--muted); font-weight: 650; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; }
+  .countdown { font-size: clamp(26px, 4vw, 36px); font-weight: 850; text-align: center; margin: 14px 0 2px; font-variant-numeric: tabular-nums; }
+  .deadline { text-align: center; color: var(--muted); margin: 0; }
+  .status {
+    margin-top: 18px; border-radius: 14px; padding: 14px 16px; line-height: 1.5;
+    background: #f5f0ff; border: 1px solid #e0d4fb; min-height: 54px;
+  }
+  .status.good { background: #ecfdf5; border-color: #a7f3d0; }
+  .status.warn { background: #fffbeb; border-color: #fde68a; }
+  .status.bad { background: #fff1f2; border-color: #fecdd3; }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 22px; }
+  @media (max-width: 840px) { .steps { grid-template-columns: 1fr 1fr; } }
+  .step { background: rgba(255,255,255,.82); border-radius: 18px; padding: 18px; border: 1px solid rgba(109,40,217,.12); }
+  .step .num {
+    width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+    color: #fff; font-weight: 850; margin-bottom: 10px;
+  }
+  .step h3 { margin: 0 0 6px; font-size: 17px; }
+  .step p { margin: 0; color: var(--muted); line-height: 1.5; font-size: 14.5px; }
+  .facts { margin-top: 22px; }
+  .facts ul { margin: 8px 0 0; padding-left: 20px; line-height: 1.65; color: var(--muted); }
+  .facts strong { color: var(--ink); }
+  footer { text-align: center; color: var(--muted); margin-top: 34px; line-height: 1.6; font-size: 14.5px; }
+  a { color: var(--violet-deep); font-weight: 700; }
+  .pulse { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.045); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="badge">Cardano DevEx Hackathon</span>
+    <h1>Legacy <span class="accent">Vault</span></h1>
+    <p class="lede">A dead man's switch for ADA inheritance. Lock funds for someone you love,
+    check in now and then to keep the deadline moving, and let silence release the
+    funds if you ever stop. No custodian, no shared seed phrase.</p>
+  </header>
+
+  <div class="grid">
+    <section class="card" aria-label="Vault simulation controls">
+      <h2>Try the vault</h2>
+      <p class="sub">This is a simulation in your browser. No wallet, no real funds.
+      Demo speed runs one day every two seconds, so you can watch a deadline expire.</p>
+
+      <div class="row">
+        <div>
+          <label for="amount">Amount to lock (ADA)</label>
+          <input id="amount" type="number" min="1" step="1" value="500">
+        </div>
+        <div>
+          <label for="interval">Check-in interval (days)</label>
+          <input id="interval" type="number" min="1" step="1" value="30">
+        </div>
+      </div>
+      <label for="beneficiary">Beneficiary</label>
+      <input id="beneficiary" type="text" value="My daughter" maxlength="40">
+      <label for="speed">Clock speed</label>
+      <select id="speed">
+        <option value="43200" selected>Demo: one day every 2 seconds</option>
+        <option value="86400">Fast demo: one day every second</option>
+        <option value="1">Real time</option>
+      </select>
+
+      <button class="btn-primary" id="lockBtn">Lock the vault</button>
+
+      <div class="actions">
+        <button class="btn-heart" id="heartBtn" disabled>Heartbeat: I am still here</button>
+        <button class="btn-claim" id="claimBtn" disabled>Beneficiary claims</button>
+        <button class="btn-cancel" id="cancelBtn" disabled>Owner cancels</button>
+      </div>
+      <div class="status" id="status" role="status">Set the amount and interval, then lock the vault to start the countdown.</div>
+    </section>
+
+    <section class="card" aria-label="Vault state">
+      <div class="vault-visual">
+        <div class="ring" id="ring" style="--pct:100">
+          <div class="inner">
+            <div class="amount" id="ringAmount">0</div>
+            <div class="unit">ADA locked</div>
+          </div>
+        </div>
+      </div>
+      <p class="countdown" id="countdown">No vault yet</p>
+      <p class="deadline" id="deadlineText">The deadline will appear here once you lock.</p>
+      <div class="facts">
+        <h2 style="font-size:19px">What the chain enforces</h2>
+        <ul>
+          <li><strong>Only the owner</strong> can heartbeat or cancel.</li>
+          <li><strong>Only the beneficiary</strong> can claim, and only after the deadline.</li>
+          <li>A heartbeat <strong>cannot swap the beneficiary</strong> or take funds out.</li>
+          <li>The new deadline is pinned to the check-in time plus the interval.</li>
+        </ul>
+      </div>
+    </section>
+  </div>
+
+  <div class="steps">
+    <div class="step"><div class="num" style="background:#6d28d9">1</div><h3>Lock</h3><p>The owner locks ADA with a datum naming the beneficiary, the deadline and the interval.</p></div>
+    <div class="step"><div class="num" style="background:#e11d63">2</div><h3>Heartbeat</h3><p>Each signed check-in before the deadline pushes the deadline forward by one interval.</p></div>
+    <div class="step"><div class="num" style="background:#0d9488">3</div><h3>Claim</h3><p>If the deadline passes in silence, the beneficiary claims the funds with their own key.</p></div>
+    <div class="step"><div class="num" style="background:#f59e0b">4</div><h3>Cancel</h3><p>The owner can reclaim everything at any time. Alive and well beats every deadline.</p></div>
+  </div>
+
+  <footer>
+    <p>Legacy Vault is a hackathon build for devnet and testnet use. It has not been audited,
+    so please do not lock real funds with it yet.<br>
+    Code, tests and the full protocol specification:
+    <a href="https://github.com/Oceanwavye/cardano-devex-defi">github.com/Oceanwavye/cardano-devex-defi</a></p>
+  </footer>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const DAY = 86400000;
+  let vault = null;      // { amount, beneficiary, intervalMs, deadline }
+  let realStart = 0;     // Date.now() when the simulation clock started
+  let virtualStart = 0;  // virtual time at realStart
+  let speed = 43200;
+  let timer = null;
+
+  function virtualNow() {
+    return virtualStart + (Date.now() - realStart) * speed;
+  }
+
+  function setStatus(text, kind) {
+    const el = $("status");
+    el.textContent = text;
+    el.className = "status" + (kind ? " " + kind : "");
+  }
+
+  function fmtDuration(ms) {
+    if (ms <= 0) return "Deadline passed";
+    const days = Math.floor(ms / DAY);
+    const hours = Math.floor((ms % DAY) / 3600000);
+    const mins = Math.floor((ms % 3600000) / 60000);
+    const secs = Math.floor((ms % 60000) / 1000);
+    if (days > 0) return days + "d " + hours + "h " + mins + "m left";
+    if (hours > 0) return hours + "h " + mins + "m " + secs + "s left";
+    return mins + "m " + secs + "s left";
+  }
+
+  function render() {
+    if (!vault) return;
+    const now = virtualNow();
+    const remaining = vault.deadline - now;
+    const pct = Math.max(0, Math.min(100, (remaining / vault.intervalMs) * 100));
+    $("ring").style.setProperty("--pct", pct.toFixed(1));
+    $("ring").style.background =
+      "conic-gradient(" + (remaining <= 0 ? "#e11d63" : pct < 25 ? "#f59e0b" : "#0d9488") +
+      " " + pct + "%, #ece7fa 0)";
+    $("countdown").textContent = fmtDuration(remaining);
+    $("deadlineText").textContent =
+      "Deadline: " + new Date(vault.deadline).toLocaleString("en-GB") +
+      " (simulation time). Beneficiary: " + vault.beneficiary + ".";
+    $("heartBtn").disabled = remaining <= 0;
+    $("claimBtn").disabled = remaining > 0;
+    $("cancelBtn").disabled = false;
+    if (remaining <= 0) {
+      setStatus("The deadline passed with no heartbeat. On chain, the beneficiary can now claim. The owner could still cancel if they turn up: whichever transaction lands first wins.", "warn");
+    }
+  }
+
+  function startClock() {
+    realStart = Date.now();
+    virtualStart = Date.now();
+    speed = Number($("speed").value);
+    clearInterval(timer);
+    timer = setInterval(render, 100);
+  }
+
+  $("speed").addEventListener("change", () => {
+    if (!vault) return;
+    // Rebase the clock so changing speed does not jump the deadline.
+    virtualStart = virtualNow();
+    realStart = Date.now();
+    speed = Number($("speed").value);
+    render();
+  });
+
+  $("lockBtn").addEventListener("click", () => {
+    const amount = Math.max(1, Number($("amount").value) || 0);
+    const days = Math.max(1, Number($("interval").value) || 0);
+    const beneficiary = $("beneficiary").value.trim() || "the beneficiary";
+    startClock();
+    vault = {
+      amount: amount,
+      beneficiary: beneficiary,
+      intervalMs: days * DAY,
+      deadline: virtualNow() + days * DAY,
+    };
+    $("ringAmount").textContent = amount.toLocaleString("en-GB");
+    $("ring").classList.remove("pulse");
+    setStatus("Vault locked: " + amount + " ADA for " + beneficiary + ", with a " + days +
+      " day check-in interval. Heartbeat before the deadline to keep it locked.", "good");
+    render();
+  });
+
+  $("heartBtn").addEventListener("click", () => {
+    if (!vault) return;
+    const now = virtualNow();
+    if (now >= vault.deadline) return;
+    vault.deadline = now + vault.intervalMs;
+    const ring = $("ring");
+    ring.classList.remove("pulse");
+    void ring.offsetWidth;
+    ring.classList.add("pulse");
+    setStatus("Heartbeat landed. The owner proved they are still around, the beneficiary and amount are unchanged, and the deadline moved forward by one full interval.", "good");
+    render();
+  });
+
+  $("claimBtn").addEventListener("click", () => {
+    if (!vault) return;
+    setStatus(vault.beneficiary + " claimed " + vault.amount + " ADA after the deadline passed in silence. The vault is now empty. Lock a new one to play again.", "good");
+    finish();
+  });
+
+  $("cancelBtn").addEventListener("click", () => {
+    if (!vault) return;
+    setStatus("The owner cancelled the vault and reclaimed " + vault.amount + " ADA. Alive and well beats every deadline. Lock a new one to play again.", "good");
+    finish();
+  });
+
+  function finish() {
+    vault = null;
+    clearInterval(timer);
+    $("ringAmount").textContent = "0";
+    $("ring").style.setProperty("--pct", "0");
+    $("countdown").textContent = "Vault closed";
+    $("deadlineText").textContent = "Lock a new vault to start another countdown.";
+    $("heartBtn").disabled = true;
+    $("claimBtn").disabled = true;
+    $("cancelBtn").disabled = true;
+  }
+</script>
+</body>
+</html>

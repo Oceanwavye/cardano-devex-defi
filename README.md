@@ -13,6 +13,8 @@ owner can cancel and take everything back at any time.
 Built for the Cardano DevEx Hackathon with the cardano-init stack: Aiken
 on chain, MeshJS off chain, Yaci DevKit for the local devnet.
 
+**Live simulation:** https://oceanwavye.github.io/cardano-devex-defi/
+
 ## How it works
 
 1. **Lock.** The owner locks ADA at the vault script address with an inline
@@ -156,7 +158,8 @@ want to display vault state.
 
 ## Frontend simulation
 
-`frontend/index.html` is a single self-contained page that explains the
+`frontend/index.html` (served from `docs/index.html` on GitHub Pages) is a
+single self-contained page that explains the
 vault and simulates the countdown: lock a simulated vault, heartbeat to
 push the deadline forward, watch it expire at demo speed, then claim as the
 beneficiary or cancel as the owner. It needs no build step and no wallet,
