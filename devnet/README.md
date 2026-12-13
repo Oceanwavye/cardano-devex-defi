@@ -1,9 +1,9 @@
-# Devnet — Yaci DevKit
+# Devnet: Yaci DevKit
 
 [Yaci DevKit](https://devkit.yaci.xyz) runs a private Cardano **devnet** on your
 machine: a local node plus the **Yaci Store** indexer, which exposes a
 **Blockfrost-compatible API** (`http://localhost:8080/api/v1/`). You deploy and
-exercise your contracts against it end-to-end — no public testnet, no real
+exercise your contracts against it end-to-end: no public testnet, no real
 funds. A built-in faucet tops up test wallets on demand.
 
 It is a development/testing tool, never deployed, which is why it fills the
@@ -13,8 +13,8 @@ It is a development/testing tool, never deployed, which is why it fills the
 
 | Command | What it does |
 |---|---|
-| `just test` | **Self-contained.** Spins up a throwaway devnet, runs the integration test against it, then tears it down — one command, no `just dev` first. If `yaci-devkit` isn't installed, it skips and passes (so CI without it stays green). |
-| `just dev` | Start a **persistent** devnet (for iterating on transactions with the off-chain `create`/`redeem`) and write its connection details into `../.env`. Long-running — Ctrl-C to stop. |
+| `just test` | **Self-contained.** Spins up a throwaway devnet, runs the integration test against it, then tears it down: one command, no `just dev` first. If `yaci-devkit` isn't installed, it skips and passes (so CI without it stays green). |
+| `just dev` | Start a **persistent** devnet (for iterating on transactions with the off-chain vault commands) and write its connection details into `../.env`. Long-running: Ctrl-C to stop. |
 | `just clean` | Stop the devnet and clear the connection details from `../.env`. |
 | `just build` | No-op (a devnet has nothing to build). |
 
@@ -36,7 +36,7 @@ YACI_ADMIN_URL=http://localhost:10000
 Off-chain components read `INDEXER_URL` and, when it is set, talk to this local
 devnet (MeshJS uses its `YaciProvider`); when it is absent they fall back to a
 public provider (Demeter's Blockfrost-compatible API). Nothing about the off-chain code is
-Yaci-specific — it just reacts to the presence of `INDEXER_URL`. This is the
+Yaci-specific: it just reacts to the presence of `INDEXER_URL`. This is the
 interface contract's connection seam, owned by whichever component provisions a
 local endpoint.
 
@@ -68,4 +68,4 @@ or fund programmatically from off-chain via the admin API at `YACI_ADMIN_URL`
 `integration.test.mjs` is dependency-free (Node's built-in `fetch`). It checks
 that the devnet serves protocol parameters and that the on-chain blueprint (if
 built) loads. Grow it into real deploy/spend round-trips as your protocol takes
-shape — add a `package.json` and a richer test runner if you outgrow plain Node.
+shape: add a `package.json` and a richer test runner if you outgrow plain Node.

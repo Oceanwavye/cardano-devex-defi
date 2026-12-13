@@ -9,7 +9,7 @@ import {
   YaciProvider,
 } from "@meshsdk/core";
 
-import { GiftCardContract } from "./contract.js";
+import { LegacyVaultContract } from "./contract.js";
 
 // Node-only helpers: reading configuration from the environment and wiring up a
 // provider + wallet. Importing this in a browser bundle would pull in `node:fs`
@@ -25,7 +25,7 @@ const demeterUrl = (network: Network, apiKey: string) =>
 
 // How this project reaches the chain. The choice is driven entirely by the
 // shared ../.env, which is the cardano-init interface contract's connection
-// seam — this code never names the tool that wrote it:
+// seam: this code never names the tool that wrote it:
 //
 //   • INDEXER_URL set → a local devnet is up (e.g. Yaci DevKit). Use a
 //     YaciProvider against its Blockfrost-compatible API; no API key is
@@ -38,7 +38,7 @@ export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
   | { kind: "blockfrost"; url: string };
 
-export type GiftCardEnv = {
+export type LegacyVaultEnv = {
   network: Network;
   networkId: 0 | 1;
   provider: ProviderConfig;
@@ -46,7 +46,7 @@ export type GiftCardEnv = {
 };
 
 export type EnvResult =
-  | { ok: true; env: GiftCardEnv }
+  | { ok: true; env: LegacyVaultEnv }
   | { ok: false; missing: string[] };
 
 /**
@@ -124,7 +124,7 @@ export function createProvider(config: ProviderConfig): ChainProvider {
  * the latest block's time and slot.
  */
 export async function resolveNetwork(
-  env: GiftCardEnv,
+  env: LegacyVaultEnv,
   provider: ChainProvider,
 ): Promise<NetworkInput> {
   if (env.provider.kind !== "yaci") return env.network;
@@ -157,15 +157,15 @@ export async function resolveNetwork(
 
 /**
  * Wire up a provider (Yaci devnet or Demeter, per the environment), a
- * mnemonic-backed MeshWallet, and a GiftCardContract. The contract uses the
+ * mnemonic-backed MeshWallet, and a LegacyVaultContract. The contract uses the
  * blueprint bundled at build time. The wallet is initialized and ready to use.
  * Backend convenience; a frontend passes its CIP-30 wallet API and constructs
- * GiftCardContract directly.
+ * LegacyVaultContract directly.
  */
-export async function createGiftCardContractFromEnv(options: {
-  env: GiftCardEnv;
+export async function createLegacyVaultContractFromEnv(options: {
+  env: LegacyVaultEnv;
 }): Promise<{
-  contract: GiftCardContract;
+  contract: LegacyVaultContract;
   wallet: MeshWallet;
   provider: ChainProvider;
 }> {
@@ -183,7 +183,7 @@ export async function createGiftCardContractFromEnv(options: {
   });
   await wallet.init();
 
-  const contract = new GiftCardContract({
+  const contract = new LegacyVaultContract({
     provider,
     network: await resolveNetwork(env, provider),
     wallet,

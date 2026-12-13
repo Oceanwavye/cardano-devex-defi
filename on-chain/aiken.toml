@@ -3,7 +3,7 @@ version = "0.0.0"
 compiler = "v1.1.24"
 plutus = "v3"
 license = "Apache-2.0"
-description = "On-chain validators for cardano-devex-defi"
+description = "Legacy Vault: a dead man's switch for ADA inheritance"
 
 [repository]
 user = "cardano-devex-defi"

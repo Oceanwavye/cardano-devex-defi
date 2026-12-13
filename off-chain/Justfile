@@ -1,4 +1,4 @@
-# Off-chain component (MeshJS) — GiftCard
+# Off-chain component (MeshJS): Legacy Vault
 # Part of cardano-devex-defi
 #
 # @meshsdk/core is pinned exactly in package.json. Since 1.9.2, MeshWallet
@@ -8,7 +8,7 @@
 # spends UTxOs that one already spent ("Unknown transaction input"). Re-run the
 # devnet integration test before bumping it.
 
-# Install dependencies only when needed — node_modules is missing, or
+# Install dependencies only when needed: node_modules is missing, or
 # package.json changed since the last install. Keeps repeat runs fast and quiet
 # (no npm output at all when deps are already up to date). 
 #`--no-fund --no-audit --loglevel=error` trims npm's noise when it does run.
@@ -27,16 +27,29 @@ test: _install
 dev: _install
     npm run start
 
-# Create a gift card: mint a token and lock <lovelace> at the script address.
-# Submits to the local devnet if one is running (INDEXER_URL in ../.env), else
-# to Demeter (needs DEMETER_API_KEY). Needs MNEMONIC either way — see
-# .env.example.
-create token lovelace: _install
-    npx tsx src/cli.ts create {{token}} {{lovelace}}
+# Lock a vault: <beneficiary> is a key hash in hex or a bech32 address,
+# <interval> is a duration such as 30d, 12h or 10m. Submits to the local
+# devnet if one is running (INDEXER_URL in ../.env), else to Demeter (needs
+# DEMETER_API_KEY). Needs MNEMONIC either way: see .env.example.
+lock beneficiary lovelace interval: _install
+    npx tsx src/cli.ts lock {{beneficiary}} {{lovelace}} {{interval}}
 
-# Redeem the gift card produced by the create transaction <txhash>.
-redeem txhash: _install
-    npx tsx src/cli.ts redeem {{txhash}}
+# Check in on the vault created by transaction <txhash> (owner wallet).
+heartbeat txhash: _install
+    npx tsx src/cli.ts heartbeat {{txhash}}
+
+# Claim the expired vault created by transaction <txhash> (beneficiary
+# wallet).
+claim txhash: _install
+    npx tsx src/cli.ts claim {{txhash}}
+
+# Cancel the vault created by transaction <txhash> (owner wallet).
+cancel txhash: _install
+    npx tsx src/cli.ts cancel {{txhash}}
+
+# List every vault locked at the script address.
+list: _install
+    npx tsx src/cli.ts list
 
 clean:
     @rm -rf node_modules dist

@@ -1,7 +1,7 @@
 # Ephemeral Yaci devnet lifecycle for `just test`.
 #
 # Starts a throwaway devnet, waits until its Blockfrost-compatible API is
-# serving, runs the integration test against it, then ALWAYS tears it down —
+# serving, runs the integration test against it, then ALWAYS tears it down :
 # the whole round-trip from a single `just test`, with no `just dev` first.
 #
 # Degrades gracefully when yaci-devkit is not installed, so CI without it (and
@@ -10,7 +10,7 @@
 #
 # Set CARDANO_INIT_REQUIRE_DEVNET=1 to turn every graceful skip into a hard
 # failure. The end-to-end CI smoke test uses this so a green run proves the
-# devnet actually came up and the seam ran — never a vacuous skip.
+# devnet actually came up and the seam ran: never a vacuous skip.
 #
 # Invoked via `sh scripts/devnet-test.sh` (no exec bit; see the interface
 # contract). Yaci DevKit supports Linux x64 and macOS arm64 (not Windows).
@@ -28,7 +28,7 @@ if ! command -v yaci-devkit >/dev/null 2>&1; then
     echo "  Install it: npm install -g @bloxbean/yaci-devkit"
     exit 1
   fi
-  echo "• yaci-devkit not installed — running the test without a devnet (it will skip)."
+  echo "• yaci-devkit not installed: running the test without a devnet (it will skip)."
   echo "  Install it for the full integration test:"
   echo "  npm install -g @bloxbean/yaci-devkit"
   exec node integration.test.mjs

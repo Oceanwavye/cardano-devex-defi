@@ -7,7 +7,7 @@
 //
 // The write is idempotent: existing keys are replaced in place (no duplicate
 // lines accumulate across repeated `just dev` runs); every other line in the
-// .env — CARDANO_NETWORK, comments, blanks — is preserved untouched.
+// .env: CARDANO_NETWORK, comments, blanks: is preserved untouched.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

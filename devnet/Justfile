@@ -1,4 +1,4 @@
-# Devnet component (Yaci DevKit) — local devnet + integration smoke test
+# Devnet component (Yaci DevKit): local devnet + integration smoke test
 # Part of cardano-devex-defi
 #
 # This component lives at devnet/, so the project root is one level up (../).
@@ -8,7 +8,7 @@
 # Blockfrost-compatible API at http://localhost:8080/api/v1/). Two entry points:
 #
 #   just test   SELF-CONTAINED: starts a throwaway devnet, runs the integration
-#               test against it, then tears it down — all in one command, no
+#               test against it, then tears it down: all in one command, no
 #               `just dev` needed first. If yaci-devkit isn't installed it skips
 #               and passes, so CI without it stays green.
 #   just dev    start a PERSISTENT devnet (for iterating with off-chain
@@ -17,7 +17,7 @@
 #               components read those and connect automatically.
 
 build:
-    @echo "Nothing to build — Yaci DevKit is a runtime devnet."
+    @echo "Nothing to build: Yaci DevKit is a runtime devnet."
     @echo "Run 'just test' for an integration test or 'just dev' for a persistent devnet."
 
 # Spin up an ephemeral devnet, run the integration test, tear it down (always).

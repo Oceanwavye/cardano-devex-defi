@@ -1,11 +1,11 @@
 // Integration smoke test for the local Yaci DevKit devnet.
 //
-// Standalone by design: no npm install, no dependencies — just Node's built-in
+// Standalone by design: no npm install, no dependencies: just Node's built-in
 // fetch (Node 18+). It exercises the seam the rest of the project relies on:
 // the Blockfrost-compatible API that off-chain components talk to.
 //
 // Behaviour (per the interface contract's graceful-degradation rule for devnet
-// components — it must work even when neither the devnet nor a blueprint exists):
+// components: it must work even when neither the devnet nor a blueprint exists):
 //
 //   • No INDEXER_URL in ../.env, or the devnet is unreachable
 //        → print how to start it and PASS (exit 0). Keeps `just test` green in
@@ -61,9 +61,9 @@ const requireDevnet = (process.env.CARDANO_INIT_REQUIRE_DEVNET ?? "").trim() !==
 
 if (!indexerUrl) {
   if (requireDevnet) {
-    fail("No INDEXER_URL, but CARDANO_INIT_REQUIRE_DEVNET is set — a live devnet was required.");
+    fail("No INDEXER_URL, but CARDANO_INIT_REQUIRE_DEVNET is set: a live devnet was required.");
   }
-  skip("No INDEXER_URL in ../.env — no local devnet configured.");
+  skip("No INDEXER_URL in ../.env: no local devnet configured.");
   console.log("  Start one with:  just dev   (writes INDEXER_URL into ../.env)");
   console.log("  Skipping the devnet integration test.");
   process.exit(0);
@@ -101,7 +101,7 @@ async function getJson(path) {
 async function main() {
   console.log("Testing Yaci devnet.");
 
-  // 1. Latest block — served from genesis onward (unlike epoch/parameters
+  // 1. Latest block: served from genesis onward (unlike epoch/parameters
   //    endpoints, which 404 until the first epoch completes), so it's the
   //    reliable liveness + correctness check on a fresh devnet. A well-formed
   //    response proves the Yaci Store indexer is serving the chain.
@@ -111,7 +111,7 @@ async function main() {
   }
   pass(`Indexer serving the chain (latest block: hash=${block.hash}, height=${block.height}, slot=${block.slot}).`);
 
-  // 2. Blueprint — produced by the on-chain `just build`. Optional: a project
+  // 2. Blueprint: produced by the on-chain `just build`. Optional: a project
   //    may not have built (or may not have) an on-chain component yet.
   if (existsSync(blueprintPath)) {
     let blueprint;
@@ -126,7 +126,7 @@ async function main() {
     }
     pass(`Blueprint loaded: ${validators.length} validator(s) ready to deploy against the devnet.`);
   } else {
-    skip("No ../blueprint/plutus.json yet — build the on-chain component to deploy against the devnet.");
+    skip("No ../blueprint/plutus.json yet: build the on-chain component to deploy against the devnet.");
   }
 
   console.log("\nDevnet integration smoke test passed.");
