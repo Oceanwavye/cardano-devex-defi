@@ -171,12 +171,28 @@ protocol.
 
 ## Honest limits
 
+- **Silence is ambiguous.** The protocol cannot distinguish death from a
+  lost phone, incapacity, or forgetfulness. The interval is the only
+  protection.
+- **Cancel races claim after the deadline.** Cancel is allowed at any
+  time, including after expiry, so after the deadline the first of the
+  owner's cancel and the beneficiary's claim to land wins.
 - The beneficiary must know the vault exists, know which wallet to claim
   with, and still hold that key when the time comes. The protocol cannot
   notify anyone.
+- **Claiming needs fees and collateral** in the beneficiary's wallet, or
+  a third party paying them while the beneficiary signs. An empty
+  beneficiary wallet cannot claim unaided.
+- **Heartbeats cost fees and can be too early.** A heartbeat whose
+  validity upper bound plus interval is not later than the current
+  deadline fails on chain and is rejected by the off-chain builder with a
+  clear message.
+- One beneficiary, no splits, no backup beneficiary, no partial claims,
+  and one vault per heartbeat transaction.
 - If the owner loses their key but is alive, they cannot heartbeat or
-  cancel, and the beneficiary will be able to claim at the deadline. That
-  is the switch working as designed, and it is why the interval matters.
+  cancel, and the beneficiary will be able to claim at the deadline.
+  That is the switch working as designed, and it is why the interval
+  matters.
 - The owner and beneficiary are key hashes, not identities. Nothing on
   chain proves who they are, and the datum is public: anyone can see the
   locked amount, the deadline and both key hashes.
@@ -185,6 +201,24 @@ protocol.
 - This is a hackathon build for devnet and testnet use. It has not been
   audited, and it should not hold real funds on mainnet without a
   professional audit and a careful review of the off-chain code.
+
+## Safety roadmap
+
+Roadmap, not built. These are the layers a production version needs
+around the validator, in the order they should ship:
+
+1. **Reminders before the deadline.** Email, SMS and push nudges to the
+   owner at half interval, then daily in the final week, so silence
+   means something before it triggers anything.
+2. **Grace period.** A second, shorter window after the deadline during
+   which only the owner can act, before the beneficiary claim opens.
+3. **Second contact.** A named person who is alerted when a deadline is
+   missed and can reach the owner through other channels.
+4. **Beneficiary instruction pack.** A printable document the owner
+   gives the beneficiary now: what the vault is, which wallet claims,
+   how to get fees and collateral, and who to call.
+5. **Backup beneficiary.** A fallback key hash that can claim if the
+   primary beneficiary never does within a further window.
 
 ## Implementation
 

@@ -8,10 +8,9 @@ dist/
 # Dependencies
 node_modules/
 
-# Environment
+# Environment. Copy .env.example to .env locally; never commit a real .env.
+.env
 .env.local
-# The off-chain secrets file (MNEMONIC). The root .env is the shared
-# connection seam and is committed.
 off-chain/.env
 
 # IDE

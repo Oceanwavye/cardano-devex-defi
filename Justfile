@@ -49,3 +49,8 @@ clean:
     just -f devnet/Justfile clean
     rm -f blueprint/plutus.json
     @echo '{{BOLD + GREEN}}✓ Clean complete{{NORMAL}}'
+
+# --- Frontend ---
+# GitHub Pages serves docs/index.html; keep it identical to the source page.
+sync-docs:
+    @./scripts/sync-docs.sh

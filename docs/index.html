@@ -105,6 +105,23 @@
   .facts strong { color: var(--ink); }
   footer { text-align: center; color: var(--muted); margin-top: 34px; line-height: 1.6; font-size: 14.5px; }
   a { color: var(--violet-deep); font-weight: 700; }
+  input:disabled, select:disabled { opacity: .55; background: #f3f0fa; }
+  .hint { color: var(--muted); font-size: 13.5px; margin: 6px 0 0; line-height: 1.45; }
+  .error { color: #b91c1c; font-size: 14px; font-weight: 650; margin: 6px 0 0; display: none; }
+  .error.show { display: block; }
+  .links { margin-top: 16px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .links a { background: rgba(255,255,255,.85); border: 1px solid rgba(109,40,217,.25);
+    border-radius: 999px; padding: 8px 16px; text-decoration: none; font-size: 14.5px; }
+  .log-card { margin-top: 22px; }
+  .log { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
+  .log li { border: 1px solid #e5def5; border-left: 6px solid var(--violet);
+    border-radius: 12px; padding: 12px 16px; background: #fbfaff; line-height: 1.5; }
+  .log li.good { border-left-color: var(--teal); }
+  .log li.warn { border-left-color: var(--amber); }
+  .log li.bad { border-left-color: var(--rose); }
+  .log .when { color: var(--muted); font-size: 13px; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; }
+  .log .what { font-weight: 800; }
+  .log-empty { color: var(--muted); margin: 12px 0 0; }
   .pulse { animation: pulse 1s ease-in-out infinite; }
   @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.045); } }
 </style>
@@ -117,6 +134,12 @@
     <p class="lede">A dead man's switch for ADA inheritance. Lock funds for someone you love,
     check in now and then to keep the deadline moving, and let silence release the
     funds if you ever stop. No custodian, no shared seed phrase.</p>
+    <nav class="links" aria-label="Project links">
+      <a href="https://github.com/Oceanwavye/cardano-devex-defi">Repository</a>
+      <a href="https://github.com/Oceanwavye/cardano-devex-defi/blob/main/spec/legacy-vault.md">Protocol spec</a>
+      <a href="https://github.com/Oceanwavye/cardano-devex-defi/blob/main/on-chain/validators/legacy_vault.ak">Validator and Aiken tests</a>
+      <a href="https://github.com/Oceanwavye/cardano-devex-defi/blob/main/off-chain/src/contract.integration.test.ts">Devnet round-trip test</a>
+    </nav>
   </header>
 
   <div class="grid">
@@ -128,15 +151,21 @@
       <div class="row">
         <div>
           <label for="amount">Amount to lock (ADA)</label>
-          <input id="amount" type="number" min="1" step="1" value="500">
+          <input id="amount" type="number" min="1" max="1000000" step="1" value="500" aria-describedby="amountError">
+          <p class="error" id="amountError" role="alert"></p>
         </div>
         <div>
           <label for="interval">Check-in interval (days)</label>
-          <input id="interval" type="number" min="1" step="1" value="30">
+          <input id="interval" type="number" min="1" max="3650" step="1" value="30" aria-describedby="intervalError">
+          <p class="error" id="intervalError" role="alert"></p>
         </div>
       </div>
-      <label for="beneficiary">Beneficiary</label>
-      <input id="beneficiary" type="text" value="My daughter" maxlength="40">
+      <label for="beneficiary">Beneficiary Cardano address</label>
+      <input id="beneficiary" type="text" value="" maxlength="120" spellcheck="false"
+        placeholder="addr_test1q..." aria-describedby="beneficiaryHint beneficiaryError">
+      <p class="hint" id="beneficiaryHint">On chain the beneficiary is a key hash, not a name.
+      Paste the Cardano address whose wallet will claim. A name will not work.</p>
+      <p class="error" id="beneficiaryError" role="alert"></p>
       <label for="speed">Clock speed</label>
       <select id="speed">
         <option value="43200" selected>Demo: one day every 2 seconds</option>
@@ -177,9 +206,17 @@
     </section>
   </div>
 
+  <section class="card log-card" aria-label="Event log">
+    <h2>Event log</h2>
+    <p class="sub">Every action in this simulation, in order, like transaction receipts.
+    On chain, each of these is a signed transaction the validator checks.</p>
+    <p class="log-empty" id="logEmpty">No events yet. Lock a vault to start the trail.</p>
+    <ol class="log" id="log"></ol>
+  </section>
+
   <div class="steps">
     <div class="step"><div class="num" style="background:#6d28d9">1</div><h3>Lock</h3><p>The owner locks ADA with a datum naming the beneficiary, the deadline and the interval.</p></div>
-    <div class="step"><div class="num" style="background:#e11d63">2</div><h3>Heartbeat</h3><p>Each signed check-in before the deadline pushes the deadline forward by one interval.</p></div>
+    <div class="step"><div class="num" style="background:#e11d63">2</div><h3>Heartbeat</h3><p>Each signed check-in before the deadline sets a new deadline: check-in time plus the interval. Checking in early buys little extra time, so the rhythm matters.</p></div>
     <div class="step"><div class="num" style="background:#0d9488">3</div><h3>Claim</h3><p>If the deadline passes in silence, the beneficiary claims the funds with their own key.</p></div>
     <div class="step"><div class="num" style="background:#f59e0b">4</div><h3>Cancel</h3><p>The owner can reclaim everything at any time. Alive and well beats every deadline.</p></div>
   </div>
@@ -195,11 +232,14 @@
 <script>
   const $ = (id) => document.getElementById(id);
   const DAY = 86400000;
+  const STORE_KEY = "legacy-vault-sim-v1";
   let vault = null;      // { amount, beneficiary, intervalMs, deadline }
   let realStart = 0;     // Date.now() when the simulation clock started
   let virtualStart = 0;  // virtual time at realStart
   let speed = 43200;
   let timer = null;
+  let expiryWarned = false;
+  let logEntries = [];
 
   function virtualNow() {
     return virtualStart + (Date.now() - realStart) * speed;
@@ -222,6 +262,84 @@
     return mins + "m " + secs + "s left";
   }
 
+  function fmtGained(ms) {
+    if (ms >= DAY) return (ms / DAY).toFixed(1) + " days";
+    if (ms >= 3600000) return (ms / 3600000).toFixed(1) + " hours";
+    if (ms >= 60000) return Math.round(ms / 60000) + " minutes";
+    return Math.max(1, Math.round(ms / 1000)) + " seconds";
+  }
+
+  function shortAddress(addr) {
+    return addr.length > 24 ? addr.slice(0, 14) + "..." + addr.slice(-6) : addr;
+  }
+
+  function logEvent(what, detail, kind) {
+    logEntries.push({ when: virtualNow(), what: what, detail: detail, kind: kind || "" });
+    renderLog();
+    save();
+  }
+
+  function renderLog() {
+    const list = $("log");
+    list.innerHTML = "";
+    $("logEmpty").style.display = logEntries.length ? "none" : "block";
+    for (const entry of logEntries) {
+      const li = document.createElement("li");
+      if (entry.kind) li.className = entry.kind;
+      const when = document.createElement("div");
+      when.className = "when";
+      when.textContent = new Date(entry.when).toLocaleString("en-GB") + " (simulation time)";
+      const what = document.createElement("div");
+      what.className = "what";
+      what.textContent = entry.what;
+      const detail = document.createElement("div");
+      detail.textContent = entry.detail;
+      li.append(when, what, detail);
+      list.appendChild(li);
+    }
+  }
+
+  function save() {
+    try {
+      if (!vault) { localStorage.removeItem(STORE_KEY); return; }
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        vault: vault, realStart: realStart, virtualStart: virtualStart,
+        speed: speed, expiryWarned: expiryWarned, logEntries: logEntries,
+      }));
+    } catch (e) { /* storage unavailable: simulation still works in page */ }
+  }
+
+  function setInputsDisabled(disabled) {
+    for (const id of ["amount", "interval", "beneficiary", "speed", "lockBtn"]) {
+      $(id).disabled = disabled;
+    }
+  }
+
+  function showError(id, message) {
+    const el = $(id);
+    el.textContent = message || "";
+    el.className = "error" + (message ? " show" : "");
+    return !message;
+  }
+
+  function validate() {
+    const amount = Number($("amount").value);
+    const days = Number($("interval").value);
+    const beneficiary = $("beneficiary").value.trim();
+    let ok = true;
+    ok = showError("amountError",
+      Number.isFinite(amount) && amount >= 1 && amount <= 1000000
+        ? "" : "Enter an amount between 1 and 1,000,000 ADA.") && ok;
+    ok = showError("intervalError",
+      Number.isInteger(days) && days >= 1 && days <= 3650
+        ? "" : "Enter a whole number of days between 1 and 3,650.") && ok;
+    const addressOk = /^addr(_test)?1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{20,110}$/.test(beneficiary);
+    ok = showError("beneficiaryError",
+      addressOk ? "" :
+        "That is not a Cardano address. It should start with addr1 or addr_test1. A name cannot claim on chain.") && ok;
+    return ok ? { amount: amount, days: days, beneficiary: beneficiary } : null;
+  }
+
   function render() {
     if (!vault) return;
     const now = virtualNow();
@@ -234,12 +352,16 @@
     $("countdown").textContent = fmtDuration(remaining);
     $("deadlineText").textContent =
       "Deadline: " + new Date(vault.deadline).toLocaleString("en-GB") +
-      " (simulation time). Beneficiary: " + vault.beneficiary + ".";
+      " (simulation time). Beneficiary: " + shortAddress(vault.beneficiary) + ".";
     $("heartBtn").disabled = remaining <= 0;
     $("claimBtn").disabled = remaining > 0;
     $("cancelBtn").disabled = false;
-    if (remaining <= 0) {
-      setStatus("The deadline passed with no heartbeat. On chain, the beneficiary can now claim. The owner could still cancel if they turn up: whichever transaction lands first wins.", "warn");
+    if (remaining <= 0 && !expiryWarned) {
+      expiryWarned = true;
+      setStatus("The deadline passed with no heartbeat. On chain, the beneficiary can now claim. The owner could still cancel if they turn up: whichever transaction lands first wins. That race is a known limit of the design.", "warn");
+      logEvent("Deadline expired",
+        "No heartbeat landed before " + new Date(vault.deadline).toLocaleString("en-GB") +
+        ". The beneficiary may now claim; the owner may still cancel. First transaction to land wins.", "warn");
     }
   }
 
@@ -251,61 +373,96 @@
     timer = setInterval(render, 100);
   }
 
-  $("speed").addEventListener("change", () => {
-    if (!vault) return;
-    // Rebase the clock so changing speed does not jump the deadline.
-    virtualStart = virtualNow();
-    realStart = Date.now();
-    speed = Number($("speed").value);
+  function beginVault() {
+    setInputsDisabled(true);
+    $("ringAmount").textContent = vault.amount.toLocaleString("en-GB");
+    $("ring").classList.remove("pulse");
+    clearInterval(timer);
+    timer = setInterval(render, 100);
     render();
-  });
+  }
 
   $("lockBtn").addEventListener("click", () => {
-    const amount = Math.max(1, Number($("amount").value) || 0);
-    const days = Math.max(1, Number($("interval").value) || 0);
-    const beneficiary = $("beneficiary").value.trim() || "the beneficiary";
+    if (vault) return;
+    const input = validate();
+    if (!input) {
+      setStatus("Fix the highlighted fields first. Nothing was locked.", "bad");
+      return;
+    }
+    logEntries = [];
+    expiryWarned = false;
     startClock();
     vault = {
-      amount: amount,
-      beneficiary: beneficiary,
-      intervalMs: days * DAY,
-      deadline: virtualNow() + days * DAY,
+      amount: input.amount,
+      beneficiary: input.beneficiary,
+      intervalMs: input.days * DAY,
+      deadline: virtualNow() + input.days * DAY,
     };
-    $("ringAmount").textContent = amount.toLocaleString("en-GB");
-    $("ring").classList.remove("pulse");
-    setStatus("Vault locked: " + amount + " ADA for " + beneficiary + ", with a " + days +
-      " day check-in interval. Heartbeat before the deadline to keep it locked.", "good");
-    render();
+    beginVault();
+    setStatus("Vault locked: " + input.amount.toLocaleString("en-GB") + " ADA for " +
+      shortAddress(input.beneficiary) + ", with a " + input.days +
+      " day check-in interval. Heartbeat before the deadline to keep it locked. " +
+      "Inputs are now locked too, so the screen cannot disagree with the vault.", "good");
+    logEvent("Vault locked",
+      input.amount.toLocaleString("en-GB") + " ADA locked for " + input.beneficiary +
+      ". Interval " + input.days + " days. First deadline " +
+      new Date(vault.deadline).toLocaleString("en-GB") + ".", "good");
+    save();
   });
 
   $("heartBtn").addEventListener("click", () => {
     if (!vault) return;
     const now = virtualNow();
     if (now >= vault.deadline) return;
-    vault.deadline = now + vault.intervalMs;
+    const newDeadline = now + vault.intervalMs;
+    const gained = newDeadline - vault.deadline;
+    if (gained <= 0) {
+      setStatus("Heartbeat refused: checking in now would set the deadline to check-in time plus the interval, which is not later than the current deadline. On chain this transaction fails. Check in closer to the deadline.", "bad");
+      logEvent("Heartbeat refused",
+        "Too early: check-in time plus interval would not move the deadline forward. The validator rejects this.", "bad");
+      return;
+    }
+    vault.deadline = newDeadline;
     const ring = $("ring");
     ring.classList.remove("pulse");
     void ring.offsetWidth;
     ring.classList.add("pulse");
-    setStatus("Heartbeat landed. The owner proved they are still around, the beneficiary and amount are unchanged, and the deadline moved forward by one full interval.", "good");
+    setStatus("Heartbeat landed. The new deadline is check-in time plus the interval: " +
+      new Date(newDeadline).toLocaleString("en-GB") + ". That gained " + fmtGained(gained) +
+      ", not a full extra interval. Beneficiary and amount are unchanged.", "good");
+    logEvent("Heartbeat",
+      "Owner checked in. New deadline " + new Date(newDeadline).toLocaleString("en-GB") +
+      ", gaining " + fmtGained(gained) + ". Beneficiary and amount unchanged.", "good");
+    save();
     render();
   });
 
   $("claimBtn").addEventListener("click", () => {
     if (!vault) return;
-    setStatus(vault.beneficiary + " claimed " + vault.amount + " ADA after the deadline passed in silence. The vault is now empty. Lock a new one to play again.", "good");
+    const detail = shortAddress(vault.beneficiary) + " claimed " +
+      vault.amount.toLocaleString("en-GB") +
+      " ADA after the deadline passed in silence. On chain the beneficiary signs, " +
+      "and needs fees and collateral in their wallet, or a third party paying fees while they sign.";
+    setStatus(detail + " The vault is now empty. Lock a new one to play again.", "good");
+    logEvent("Beneficiary claimed", detail, "good");
     finish();
   });
 
   $("cancelBtn").addEventListener("click", () => {
     if (!vault) return;
-    setStatus("The owner cancelled the vault and reclaimed " + vault.amount + " ADA. Alive and well beats every deadline. Lock a new one to play again.", "good");
+    const detail = "The owner cancelled the vault and reclaimed " +
+      vault.amount.toLocaleString("en-GB") + " ADA.";
+    setStatus(detail + " Alive and well beats every deadline. Lock a new one to play again.", "good");
+    logEvent("Owner cancelled", detail, "good");
     finish();
   });
 
   function finish() {
     vault = null;
+    expiryWarned = false;
     clearInterval(timer);
+    try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+    setInputsDisabled(false);
     $("ringAmount").textContent = "0";
     $("ring").style.setProperty("--pct", "0");
     $("countdown").textContent = "Vault closed";
@@ -314,6 +471,28 @@
     $("claimBtn").disabled = true;
     $("cancelBtn").disabled = true;
   }
+
+  // Restore a vault across refreshes, including one that expired meanwhile.
+  (function restore() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch (e) {}
+    if (!saved || !saved.vault) return;
+    vault = saved.vault;
+    realStart = saved.realStart;
+    virtualStart = saved.virtualStart;
+    speed = saved.speed;
+    expiryWarned = !!saved.expiryWarned;
+    logEntries = saved.logEntries || [];
+    $("amount").value = vault.amount;
+    $("interval").value = Math.round(vault.intervalMs / DAY);
+    $("beneficiary").value = vault.beneficiary;
+    $("speed").value = String(speed);
+    renderLog();
+    beginVault();
+    if (virtualNow() < vault.deadline) {
+      setStatus("Vault restored after refresh. The countdown kept running while you were away, which is rather the point of a dead man's switch.", "good");
+    }
+  })();
 </script>
 </body>
 </html>

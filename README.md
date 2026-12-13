@@ -14,6 +14,43 @@ Built for the Cardano DevEx Hackathon with the cardano-init stack: Aiken
 on chain, MeshJS off chain, Yaci DevKit for the local devnet.
 
 **Live simulation:** https://oceanwavye.github.io/cardano-devex-defi/
+(a browser simulation with an event log, not wallet connected; the real
+transactions are built by the off-chain library and CLI below)
+
+## Proof it works
+
+Verified by running the full suite, not by assertion:
+
+- **23 Aiken checks, 0 errors** (`aiken check` in `on-chain/`): heartbeat,
+  claim and cancel rules, including the attack cases: early claim, wrong
+  signer, beneficiary swap, value drain, duplicated continuing output,
+  open-ended validity, and spending with no datum.
+- **8 off-chain unit tests** (MeshJS): datum and redeemer encoding
+  round-trips, script address derivation, and builder guards that reject a
+  too-early heartbeat and an early claim with clear messages.
+- **Devnet round trip** (Yaci DevKit): lock 5 ADA, heartbeat and verify
+  the deadline moved with value and parties intact, cancel; then lock a
+  second vault with a deadline 20 seconds out, wait for expiry, and claim
+  as the beneficiary. The devnet clock tracks real time, so the claim path
+  is exercised honestly.
+
+Reproduce all of it from the repository root:
+
+```bash
+just test
+```
+
+The validator takes no parameters, so every vault shares one script
+address per network, derived from `blueprint/plutus.json` by
+`LegacyVaultContract.getScriptAddress()`:
+
+- Preview and preprod: `addr_test1wz7384j5udz56rgg5a0tcpsv034axvzgrn662f7j0e8na5crpnk7q`
+- Mainnet: `addr1wx7384j5udz56rgg5a0tcpsv034axvzgrn662f7j0e8na5ccf8239`
+
+Plainly stated: there is no public testnet deployment yet, so there are
+no preview transaction hashes to link. The evidence today is the test
+suite above, which any judge can rerun. A preview deployment with public
+transaction hashes is the first post-hackathon step.
 
 ## How it works
 
@@ -60,26 +97,51 @@ invariants, is in [spec/legacy-vault.md](spec/legacy-vault.md).
 
 ## Honest limits
 
-- The beneficiary must know the vault exists, know which wallet to claim
-  with, and still hold that key when the time comes. The protocol cannot
-  notify anyone.
-- Choosing the interval matters. The deadline is roughly the last check-in
-  plus the interval, so a 30 day interval with a check-in every two weeks
-  tolerates a missed check-in or a lost phone, while still releasing funds
-  within about a month of true silence.
-- If the owner loses their key but is alive, they cannot check in, and the
-  beneficiary will be able to claim at the deadline. That is the switch
-  working as designed.
-- The datum is public. Anyone can see the locked amount, the deadline and
-  both key hashes.
-- This is a hackathon build for devnet and testnet use. It has not been
-  audited and should not hold real funds on mainnet without a professional
-  audit.
+Named here so nobody has to discover them the hard way:
+
+- **Silence is ambiguous.** The switch cannot distinguish death from a
+  lost phone, a hospital stay, or plain forgetfulness. The interval is
+  the only protection, which is why choosing it matters: a 30 day
+  interval with a check-in every two weeks tolerates a missed check-in,
+  while still releasing funds within about a month of true silence.
+- **Cancel races claim after the deadline.** The owner can cancel at any
+  time, including after expiry, so after the deadline whichever of the
+  owner's cancel and the beneficiary's claim lands first wins. The
+  beneficiary's right is certain only once their claim is on chain.
+- **Nobody is notified.** The beneficiary must know the vault exists,
+  know which wallet to claim with, and still hold that key. The protocol
+  cannot contact anyone.
+- **Claiming costs money.** A script spend needs transaction fees and
+  collateral from the beneficiary's wallet. A beneficiary with an empty
+  wallet cannot claim until someone funds it. The intended answer is a
+  third party paying fees and collateral while the beneficiary only
+  signs; the datum check only requires the beneficiary's signature.
+- **Heartbeats cost fees and can be too early.** Each check-in is a real
+  transaction. Checking in too early fails, because the new deadline
+  (check-in time plus interval) would not move forward. The sensible
+  rhythm is checking in well before each deadline, for example every
+  half interval.
+- **One beneficiary, one vault at a time.** No splits among children, no
+  backup beneficiary, no partial claims, and one vault per heartbeat
+  transaction. Real estates are messier than this datum.
+- **The datum is public.** Anyone can see the locked amount, the
+  deadline and both key hashes at the script address.
+- **Lost owner key means eventual claim.** If the owner loses their key
+  but is alive, they cannot check in, and the beneficiary will be able
+  to claim at the deadline. That is the switch working as designed.
+- **Not audited.** This is a hackathon build for devnet and testnet use.
+  It should not hold real funds on mainnet without a professional audit.
+
+The spec carries a safety roadmap (reminders, grace period, second
+contact, beneficiary instruction pack, backup beneficiary), clearly
+marked as roadmap, not built.
 
 ## Quick start
 
-You need `just`, Aiken, Node.js and Yaci DevKit on your path. Then, from
-the repository root:
+You need `just`, Aiken, Node.js and Yaci DevKit on your path. No `.env`
+file is required: the code defaults to the preview network and tolerates
+its absence. Copy `.env.example` to `.env` only if you want to override
+the network or endpoints. Then, from the repository root:
 
 ```bash
 just build    # build the validator, write blueprint/plutus.json, build off-chain
@@ -96,8 +158,8 @@ devnet down.
 
 The off-chain CLI talks to a local devnet when one is running (start one
 with `just -f devnet/Justfile dev`), and otherwise to Demeter's
-Blockfrost-compatible API. Configuration lives in `.env` and
-`off-chain/.env.local`; see `off-chain/.env.example`.
+Blockfrost-compatible API. Configuration lives in an optional root `.env` (copy `.env.example`)
+and `off-chain/.env.local` for secrets; see `off-chain/.env.example`.
 
 ```bash
 cd off-chain
@@ -158,7 +220,9 @@ want to display vault state.
 
 ## Frontend simulation
 
-`frontend/index.html` (served from `docs/index.html` on GitHub Pages) is a
+`frontend/index.html` is the source page; `docs/index.html` is the copy
+GitHub Pages serves. After editing the frontend, run `just sync-docs`
+(or `scripts/sync-docs.sh`) so the two stay byte-identical. It is a
 single self-contained page that explains the
 vault and simulates the countdown: lock a simulated vault, heartbeat to
 push the deadline forward, watch it expire at demo speed, then claim as the
@@ -201,22 +265,31 @@ cardano-devex-defi/
 │   └── src/contract.ts         # LegacyVaultContract, datum encoding
 ├── devnet/                     # Yaci DevKit local devnet and smoke test
 ├── frontend/index.html         # single file simulation page, no build step
+├── docs/index.html             # GitHub Pages copy, kept in sync by just sync-docs
+├── scripts/sync-docs.sh        # copies frontend/index.html to docs/index.html
 ├── blueprint/plutus.json       # CIP-57 blueprint, the on-chain to off-chain contract
 ├── spec/legacy-vault.md        # protocol specification
+├── pitch.pdf                   # hackathon pitch deck
+├── LICENSE                     # MIT
+├── .env.example                # optional local config template, no secrets
+├── .github/workflows/ci.yml    # Aiken checks on push and pull request
 └── README.md
 ```
 
 The components compose through two seams, as cardano-init intends: the
 blueprint in `blueprint/plutus.json` is the only contract between the
-on-chain and off-chain code, and the root `.env` is the only connection
-seam between the devnet and its consumers. Each component builds and tests
+on-chain and off-chain code, and an optional root `.env` (see `.env.example`) is the connection
+seam between the devnet and its consumers; it is gitignored and the code
+tolerates its absence. Each component builds and tests
 on its own with `just -f <dir>/Justfile build` and `test`.
 
 ## Network
 
-The active network is controlled by `CARDANO_NETWORK` in `.env` (`preview`,
-`preprod` or `mainnet`). When a local devnet is running it publishes
-`INDEXER_URL` into `.env` and the off-chain code uses it automatically;
+The active network is controlled by `CARDANO_NETWORK` in an optional
+root `.env` (`preview`, `preprod` or `mainnet`; copy `.env.example` to
+create one, the default is preview). When a local devnet is running it
+publishes `INDEXER_URL` into `.env` and the off-chain code uses it
+automatically;
 otherwise it falls back to Demeter's Blockfrost-compatible API, which needs
 `DEMETER_API_KEY` in `off-chain/.env.local`. Please use a throwaway test
 wallet and test funds only: this build is not audited.
